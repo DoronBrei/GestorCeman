@@ -1,0 +1,815 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pilar 1 / Rede Global de Segurança: negação explícita por padrão
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Primitivas Globais (Fase 3)
+    // =========================================================================
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'upjsacharlie@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveOperator() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.ativo == true;
+    }
+
+    function canReadUnitResource(data) {
+      return isAdmin() || isActiveOperator() || (isVerifiedUser() && data.createdBy == request.auth.uid);
+    }
+
+    function canWriteUnitResource() {
+      return isAdmin() || isActiveOperator();
+    }
+
+    function isOwnerResource(data) {
+      return isVerifiedUser() && data.createdBy == request.auth.uid;
+    }
+
+    function isValidAuxString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function hasImmutableAuditOnUpdate() {
+      return incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+    }
+
+    // =========================================================================
+    // Validadores por Entidade (Pilar 2: Validation Blueprints)
+    // =========================================================================
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'ativo', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'ativo', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        isValidAuxString(data.displayName, 1, 140) &&
+        data.role in ['admin', 'operador'] &&
+        data.ativo is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'createdBy', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdBy', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == adminId &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEquipe(data) {
+      return data.keys().hasAll(['nome', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['nome', 'sigla', 'descricao', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidAuxString(data.nome, 1, 80) &&
+        (!('sigla' in data) || isValidAuxString(data.sigla, 0, 20)) &&
+        (!('descricao' in data) || isValidAuxString(data.descricao, 0, 300)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUnidade(data) {
+      return data.keys().hasAll(['nome', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['nome', 'sigla', 'municipio', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidAuxString(data.nome, 1, 120) &&
+        (!('sigla' in data) || isValidAuxString(data.sigla, 0, 20)) &&
+        (!('municipio' in data) || isValidAuxString(data.municipio, 0, 80)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProfissao(data) {
+      return data.keys().hasAll(['nome', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['nome', 'area', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidAuxString(data.nome, 1, 100) &&
+        (!('area' in data) || isValidAuxString(data.area, 0, 80)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCurso(data) {
+      return data.keys().hasAll(['nome', 'cargaHoraria', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['nome', 'cargaHoraria', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidAuxString(data.nome, 1, 120) &&
+        data.cargaHoraria is number && data.cargaHoraria >= 0 && data.cargaHoraria <= 5000 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEquipeTrabalho(data) {
+      return data.keys().hasAll(['nome', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['nome', 'frente', 'encarregadoPadrao', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidAuxString(data.nome, 1, 100) &&
+        (!('frente' in data) || isValidAuxString(data.frente, 0, 120)) &&
+        (!('encarregadoPadrao' in data) || isValidAuxString(data.encarregadoPadrao, 0, 140)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidServidor(data) {
+      return data.keys().hasAll(['matricula', 'nome', 'qra', 'equipeId', 'unidadeId', 'situacao', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'matricula', 'nome', 'qra', 'equipeId', 'telefone', 'unidadeId',
+          'penalizacaoBonificacao', 'situacao', 'dataInicioSituacao', 'dataFimSituacao',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAuxString(data.matricula, 1, 30) &&
+        isValidAuxString(data.nome, 2, 140) &&
+        isValidAuxString(data.qra, 1, 50) &&
+        isValidId(data.equipeId) &&
+        (!('telefone' in data) || isValidAuxString(data.telefone, 0, 30)) &&
+        isValidId(data.unidadeId) &&
+        (!('penalizacaoBonificacao' in data) || isValidAuxString(data.penalizacaoBonificacao, 0, 300)) &&
+        data.situacao in ['Ativo', 'Férias', 'Licença', 'Afastado', 'Suspenso'] &&
+        (!('dataInicioSituacao' in data) || isValidAuxString(data.dataInicioSituacao, 0, 20)) &&
+        (!('dataFimSituacao' in data) || isValidAuxString(data.dataFimSituacao, 0, 20)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTerceirizado(data) {
+      return data.keys().hasAll(['cpf', 'nome', 'funcao', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['cpf', 'nome', 'funcao', 'obs', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidAuxString(data.cpf, 11, 20) &&
+        isValidAuxString(data.nome, 2, 140) &&
+        isValidAuxString(data.funcao, 2, 100) &&
+        (!('obs' in data) || isValidAuxString(data.obs, 0, 600)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEgresso(data) {
+      return data.keys().hasAll(['cpf', 'rg', 'nome', 'regime', 'cursoIds', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'cpf', 'rg', 'nome', 'fotoPasta', 'fotoData', 'regime',
+          'profissaoId', 'cursoIds', 'equipeTrabalhoId', 'obs',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAuxString(data.cpf, 11, 20) &&
+        isValidAuxString(data.rg, 2, 30) &&
+        isValidAuxString(data.nome, 2, 140) &&
+        (!('fotoPasta' in data) || isValidAuxString(data.fotoPasta, 0, 200)) &&
+        (!('fotoData' in data) || (data.fotoData is string && data.fotoData.size() <= 120000)) &&
+        data.regime in ['Aberto', 'Semiaberto', 'Fechado', 'Monitorado'] &&
+        (!('profissaoId' in data) || (data.profissaoId == '' || isValidId(data.profissaoId))) &&
+        data.cursoIds is list && data.cursoIds.size() <= 10 &&
+        (data.cursoIds.size() == 0 || (data.cursoIds[0] is string && data.cursoIds[0].size() <= 128)) &&
+        (!('equipeTrabalhoId' in data) || (data.equipeTrabalhoId == '' || isValidId(data.equipeTrabalhoId))) &&
+        (!('obs' in data) || isValidAuxString(data.obs, 0, 600)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMaterial(data) {
+      return data.keys().hasAll(['categoria', 'nomeAbreviado', 'estoqueTotal', 'qtdEmUso', 'qtdDanificados', 'condicao', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'categoria', 'tombo', 'nomeAbreviado', 'descricao',
+          'estoqueTotal', 'qtdEmUso', 'qtdDanificados', 'condicao',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.categoria in ['controlado', 'uso', 'consumo'] &&
+        (!('tombo' in data) || isValidAuxString(data.tombo, 0, 40)) &&
+        (data.categoria != 'controlado' || ('tombo' in data && data.tombo is string && data.tombo.size() >= 2 && data.tombo.size() <= 40)) &&
+        isValidAuxString(data.nomeAbreviado, 2, 80) &&
+        (!('descricao' in data) || isValidAuxString(data.descricao, 0, 400)) &&
+        data.estoqueTotal is number && data.estoqueTotal >= 0 && data.estoqueTotal <= 1000000 &&
+        data.qtdEmUso is number && data.qtdEmUso >= 0 && data.qtdEmUso <= 1000000 &&
+        data.qtdDanificados is number && data.qtdDanificados >= 0 && data.qtdDanificados <= 1000000 &&
+        (data.qtdEmUso + data.qtdDanificados <= data.estoqueTotal) &&
+        data.condicao in ['Disponível', 'Em Uso', 'Danificado'] &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMovimentacaoEstoque(data) {
+      return data.keys().hasAll([
+          'materialId', 'materialNome', 'categoria', 'tipoMovimentacao',
+          'quantidade', 'condicaoAnterior', 'condicaoNova', 'motivo',
+          'responsavelNome', 'dataMovimentacao', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'materialId', 'materialNome', 'categoria', 'tipoMovimentacao',
+          'quantidade', 'condicaoAnterior', 'condicaoNova', 'motivo',
+          'missaoId', 'responsavelNome', 'dataMovimentacao', 'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.materialId) &&
+        isValidAuxString(data.materialNome, 1, 80) &&
+        data.categoria in ['controlado', 'uso', 'consumo'] &&
+        data.tipoMovimentacao in ['entrada_compra', 'entrada_oficio', 'saida_emprestimo', 'saida_permanente', 'mudanca_condicao'] &&
+        data.quantidade is number && data.quantidade >= 1 && data.quantidade <= 1000000 &&
+        data.condicaoAnterior in ['Disponível', 'Em Uso', 'Danificado'] &&
+        data.condicaoNova in ['Disponível', 'Em Uso', 'Danificado'] &&
+        isValidAuxString(data.motivo, 3, 500) &&
+        (!('missaoId' in data) || (data.missaoId == '' || isValidId(data.missaoId))) &&
+        isValidAuxString(data.responsavelNome, 1, 140) &&
+        isValidAuxString(data.dataMovimentacao, 1, 30) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMissao(data) {
+      return data.keys().hasAll(['titulo', 'status', 'solicitante', 'dataPedido', 'responsavelPedido', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'titulo', 'descricao', 'status', 'solicitante', 'dataPedido',
+          'responsavelPedido', 'contatoResponsavel', 'suite', 'inicioExecucao',
+          'fimExecucao', 'obs', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAuxString(data.titulo, 2, 160) &&
+        (!('descricao' in data) || isValidAuxString(data.descricao, 0, 1000)) &&
+        data.status in ['Solicitada', 'Em Andamento', 'Finalizada'] &&
+        isValidAuxString(data.solicitante, 2, 140) &&
+        isValidAuxString(data.dataPedido, 1, 20) &&
+        isValidAuxString(data.responsavelPedido, 2, 140) &&
+        (!('contatoResponsavel' in data) || isValidAuxString(data.contatoResponsavel, 0, 60)) &&
+        (!('suite' in data) || isValidAuxString(data.suite, 0, 60)) &&
+        (!('inicioExecucao' in data) || isValidAuxString(data.inicioExecucao, 0, 30)) &&
+        (!('fimExecucao' in data) || isValidAuxString(data.fimExecucao, 0, 30)) &&
+        (!('obs' in data) || isValidAuxString(data.obs, 0, 800)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIntersticio(data) {
+      return data.keys().hasAll(['nome', 'dataInicio', 'dataFim', 'horasDisponibilizadas', 'horasUsadas', 'vagasTotais', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'nome', 'dataInicio', 'dataFim', 'horasDisponibilizadas',
+          'horasUsadas', 'vagasTotais', 'status', 'obs',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidAuxString(data.nome, 2, 120) &&
+        isValidAuxString(data.dataInicio, 1, 20) &&
+        isValidAuxString(data.dataFim, 1, 20) &&
+        data.horasDisponibilizadas is number && data.horasDisponibilizadas >= 0 && data.horasDisponibilizadas <= 100000 &&
+        data.horasUsadas is number && data.horasUsadas >= 0 && data.horasUsadas <= 100000 &&
+        data.vagasTotais is number && data.vagasTotais >= 0 && data.vagasTotais <= 10000 &&
+        data.status in ['Aberto', 'Em Execução', 'Encerrado'] &&
+        (!('obs' in data) || isValidAuxString(data.obs, 0, 500)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInscricaoAbono(data) {
+      return data.keys().hasAll(['intersticioId', 'servidorId', 'servidorNome', 'servidorQra', 'dataTurno', 'horasSolicitadas', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'intersticioId', 'servidorId', 'servidorNome', 'servidorQra',
+          'dataTurno', 'horasSolicitadas', 'atividadeMissao', 'status', 'obs',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.intersticioId) &&
+        isValidId(data.servidorId) &&
+        isValidAuxString(data.servidorNome, 2, 140) &&
+        isValidAuxString(data.servidorQra, 1, 50) &&
+        isValidAuxString(data.dataTurno, 1, 20) &&
+        data.horasSolicitadas is number && data.horasSolicitadas > 0 && data.horasSolicitadas <= 48 &&
+        (!('atividadeMissao' in data) || isValidAuxString(data.atividadeMissao, 0, 160)) &&
+        data.status in ['Inscrito', 'Confirmado', 'Reserva', 'Cancelado'] &&
+        (!('obs' in data) || isValidAuxString(data.obs, 0, 400)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFrequenciaEgressos(data) {
+      return data.keys().hasAll(['intersticioId', 'data', 'totalPresentes', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'intersticioId', 'missaoId', 'equipeTrabalhoId', 'data',
+          'totalPresentes', 'obsGeral', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.intersticioId) &&
+        (!('missaoId' in data) || (data.missaoId == '' || isValidId(data.missaoId))) &&
+        (!('equipeTrabalhoId' in data) || (data.equipeTrabalhoId == '' || isValidId(data.equipeTrabalhoId))) &&
+        isValidAuxString(data.data, 1, 20) &&
+        data.totalPresentes is number && data.totalPresentes >= 0 && data.totalPresentes <= 500 &&
+        (!('obsGeral' in data) || isValidAuxString(data.obsGeral, 0, 600)) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFrequenciaEgressoItem(data) {
+      return data.keys().hasAll(['egressoId', 'egressoNome', 'presente', 'avaliacao', 'createdBy']) &&
+        data.keys().hasOnly(['egressoId', 'egressoNome', 'presente', 'avaliacao', 'obs', 'createdBy']) &&
+        isValidId(data.egressoId) &&
+        isValidAuxString(data.egressoNome, 2, 140) &&
+        data.presente is bool &&
+        data.avaliacao is number && data.avaliacao >= 1 && data.avaliacao <= 5 &&
+        (!('obs' in data) || isValidAuxString(data.obs, 0, 400)) &&
+        isValidId(data.createdBy);
+    }
+
+    function isValidConferenciaMaterialItem(data) {
+      return data.keys().hasAll(['materialId', 'nomeAbreviado', 'quantidade', 'condicao', 'conferido', 'createdBy']) &&
+        data.keys().hasOnly(['materialId', 'tombo', 'nomeAbreviado', 'quantidade', 'condicao', 'conferido', 'obs', 'createdBy']) &&
+        isValidId(data.materialId) &&
+        (!('tombo' in data) || isValidAuxString(data.tombo, 0, 40)) &&
+        isValidAuxString(data.nomeAbreviado, 1, 80) &&
+        data.quantidade is number && data.quantidade >= 1 && data.quantidade <= 100000 &&
+        data.condicao in ['Disponível', 'Em Uso', 'Danificado'] &&
+        data.conferido is bool &&
+        (!('obs' in data) || isValidAuxString(data.obs, 0, 400)) &&
+        isValidId(data.createdBy);
+    }
+
+    function isValidRelatorioMissao(data) {
+      return data.keys().hasAll([
+          'missaoId', 'missaoTitulo', 'localDemanda', 'data', 'horaInicio',
+          'encarregadoTipo', 'encarregadoId', 'encarregadoNome', 'descricaoServico',
+          'qtdComponentes', 'qtdEgressos', 'qtdMateriais',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'missaoId', 'missaoTitulo', 'localDemanda', 'data', 'horaInicio',
+          'encarregadoTipo', 'encarregadoId', 'encarregadoNome', 'descricaoServico',
+          'qtdComponentes', 'qtdEgressos', 'qtdMateriais',
+          'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.missaoId) &&
+        isValidAuxString(data.missaoTitulo, 2, 160) &&
+        isValidAuxString(data.localDemanda, 2, 200) &&
+        isValidAuxString(data.data, 1, 20) &&
+        isValidAuxString(data.horaInicio, 1, 10) &&
+        data.encarregadoTipo in ['servidor', 'terceirizado'] &&
+        isValidId(data.encarregadoId) &&
+        isValidAuxString(data.encarregadoNome, 2, 140) &&
+        isValidAuxString(data.descricaoServico, 3, 2500) &&
+        data.qtdComponentes is number && data.qtdComponentes >= 0 && data.qtdComponentes <= 200 &&
+        data.qtdEgressos is number && data.qtdEgressos >= 0 && data.qtdEgressos <= 500 &&
+        data.qtdMateriais is number && data.qtdMateriais >= 0 && data.qtdMateriais <= 500 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRelatorioComponente(data) {
+      return data.keys().hasAll(['tipo', 'pessoaId', 'nome', 'createdBy']) &&
+        data.keys().hasOnly(['tipo', 'pessoaId', 'nome', 'identificacao', 'createdBy']) &&
+        data.tipo in ['servidor', 'terceirizado'] &&
+        isValidId(data.pessoaId) &&
+        isValidAuxString(data.nome, 2, 140) &&
+        (!('identificacao' in data) || isValidAuxString(data.identificacao, 0, 60)) &&
+        isValidId(data.createdBy);
+    }
+
+    // =========================================================================
+    // Coleções de Controle de Acesso e Perfis (Pilar 6: PII Isolation)
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        request.auth.uid == userId &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (incoming().role == 'operador' && incoming().ativo == false));
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'ativo', 'updatedAt'])) ||
+          (request.auth.uid == userId &&
+           incoming().role == existing().role &&
+           incoming().ativo == existing().ativo &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    match /admins/{adminId} {
+      allow get: if isVerifiedUser() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+        isValidId(adminId) &&
+        isValidAdminRecord(incoming(), adminId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // =========================================================================
+    // Tabelas Auxiliares (FKs)
+    // =========================================================================
+    match /equipes/{equipeId} {
+      allow get: if isValidId(equipeId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(equipeId) && isValidEquipe(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(equipeId) && isValidEquipe(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'sigla', 'descricao', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(equipeId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    match /unidades/{unidadeId} {
+      allow get: if isValidId(unidadeId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(unidadeId) && isValidUnidade(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(unidadeId) && isValidUnidade(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'sigla', 'municipio', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(unidadeId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    match /profissoes/{profissaoId} {
+      allow get: if isValidId(profissaoId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(profissaoId) && isValidProfissao(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(profissaoId) && isValidProfissao(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'area', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(profissaoId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    match /cursos/{cursoId} {
+      allow get: if isValidId(cursoId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(cursoId) && isValidCurso(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(cursoId) && isValidCurso(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'cargaHoraria', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(cursoId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    match /equipesTrabalho/{equipeTrabalhoId} {
+      allow get: if isValidId(equipeTrabalhoId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(equipeTrabalhoId) && isValidEquipeTrabalho(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(equipeTrabalhoId) && isValidEquipeTrabalho(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'frente', 'encarregadoPadrao', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(equipeTrabalhoId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    // =========================================================================
+    // Cadastros Principais (Pessoal)
+    // =========================================================================
+    match /servidores/{servidorId} {
+      allow get: if isValidId(servidorId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(servidorId) && isValidServidor(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/equipes/$(incoming().equipeId)) &&
+        existsAfter(/databases/$(database)/documents/unidades/$(incoming().unidadeId));
+      allow update: if isVerifiedUser() && isValidId(servidorId) && isValidServidor(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'matricula', 'nome', 'qra', 'equipeId', 'telefone', 'unidadeId',
+            'penalizacaoBonificacao', 'situacao', 'dataInicioSituacao', 'dataFimSituacao', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(servidorId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    match /terceirizados/{terceirizadoId} {
+      allow get: if isValidId(terceirizadoId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(terceirizadoId) && isValidTerceirizado(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(terceirizadoId) && isValidTerceirizado(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['cpf', 'nome', 'funcao', 'obs', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(terceirizadoId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    match /egressos/{egressoId} {
+      allow get: if isValidId(egressoId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(egressoId) && isValidEgresso(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(egressoId) && isValidEgresso(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'cpf', 'rg', 'nome', 'fotoPasta', 'fotoData', 'regime',
+          'profissaoId', 'cursoIds', 'equipeTrabalhoId', 'obs', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(egressoId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    // =========================================================================
+    // Almoxarifado & Movimentações Motivadas
+    // =========================================================================
+    match /materiais/{materialId} {
+      allow get: if isValidId(materialId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(materialId) && isValidMaterial(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(materialId) && isValidMaterial(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        (
+          // Ação: Atualização de estoque/condição via movimentação
+          incoming().diff(existing()).affectedKeys().hasOnly(['estoqueTotal', 'qtdEmUso', 'qtdDanificados', 'condicao', 'updatedAt']) ||
+          // Ação: Edição cadastral
+          incoming().diff(existing()).affectedKeys().hasOnly(['categoria', 'tombo', 'nomeAbreviado', 'descricao', 'estoqueTotal', 'qtdEmUso', 'qtdDanificados', 'condicao', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(materialId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    match /movimentacoesEstoque/{movimentacaoId} {
+      allow get: if isValidId(movimentacaoId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(movimentacaoId) && isValidMovimentacaoEstoque(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/materiais/$(incoming().materialId));
+      allow update: if false; // Movimentações são log imutável auditável
+      allow delete: if isAdmin() && isValidId(movimentacaoId);
+    }
+
+    // =========================================================================
+    // Missões
+    // =========================================================================
+    match /missoes/{missaoId} {
+      allow get: if isValidId(missaoId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(missaoId) && isValidMissao(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(missaoId) && isValidMissao(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        (isAdmin() || existing().status != 'Finalizada') &&
+        (
+          // Ação: Alterar status e execução
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'inicioExecucao', 'fimExecucao', 'obs', 'updatedAt']) ||
+          // Ação: Edição completa dos dados da missão
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'titulo', 'descricao', 'status', 'solicitante', 'dataPedido',
+            'responsavelPedido', 'contatoResponsavel', 'suite', 'inicioExecucao',
+            'fimExecucao', 'obs', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(missaoId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    // =========================================================================
+    // Interstícios & Inscrições de Abono
+    // =========================================================================
+    match /intersticios/{intersticioId} {
+      allow get: if isValidId(intersticioId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(intersticioId) && isValidIntersticio(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(intersticioId) && isValidIntersticio(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        (isAdmin() || existing().status != 'Encerrado') &&
+        (
+          // Ação: Atualizar horas usadas
+          incoming().diff(existing()).affectedKeys().hasOnly(['horasUsadas', 'updatedAt']) ||
+          // Ação: Alterar dados e status do interstício
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'nome', 'dataInicio', 'dataFim', 'horasDisponibilizadas',
+            'horasUsadas', 'vagasTotais', 'status', 'obs', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(intersticioId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    match /inscricoesAbono/{inscricaoId} {
+      allow get: if isValidId(inscricaoId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(inscricaoId) && isValidInscricaoAbono(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/intersticios/$(incoming().intersticioId)) &&
+        existsAfter(/databases/$(database)/documents/servidores/$(incoming().servidorId));
+      allow update: if isVerifiedUser() && isValidId(inscricaoId) && isValidInscricaoAbono(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        incoming().intersticioId == existing().intersticioId &&
+        incoming().servidorId == existing().servidorId &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        (isAdmin() || existing().status != 'Cancelado') &&
+        (
+          // Ação: Alterar status da inscrição
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'obs', 'updatedAt']) ||
+          // Ação: Editar turno/horas/atividade
+          incoming().diff(existing()).affectedKeys().hasOnly(['dataTurno', 'horasSolicitadas', 'atividadeMissao', 'status', 'obs', 'updatedAt'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(inscricaoId) && (isAdmin() || isOwnerResource(existing()));
+    }
+
+    // =========================================================================
+    // Frequência de Egressos & Conferência de Material (Master Gate)
+    // =========================================================================
+    match /frequenciasEgressos/{frequenciaId} {
+      allow get: if isValidId(frequenciaId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(frequenciaId) && isValidFrequenciaEgressos(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/intersticios/$(incoming().intersticioId));
+      allow update: if isVerifiedUser() && isValidId(frequenciaId) && isValidFrequenciaEgressos(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['missaoId', 'equipeTrabalhoId', 'data', 'totalPresentes', 'obsGeral', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(frequenciaId) && (isAdmin() || isOwnerResource(existing()));
+
+      match /itens/{itemId} {
+        allow get: if isValidId(frequenciaId) && isValidId(itemId) &&
+          canReadUnitResource(get(/databases/$(database)/documents/frequenciasEgressos/$(frequenciaId)).data);
+        allow list: if isValidId(frequenciaId) &&
+          (isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid));
+        allow create: if isVerifiedUser() && isValidId(frequenciaId) && isValidId(itemId) &&
+          isValidFrequenciaEgressoItem(incoming()) &&
+          incoming().createdBy == request.auth.uid &&
+          existsAfter(/databases/$(database)/documents/frequenciasEgressos/$(frequenciaId)) &&
+          (canWriteUnitResource() || getAfter(/databases/$(database)/documents/frequenciasEgressos/$(frequenciaId)).data.createdBy == request.auth.uid);
+        allow update: if isVerifiedUser() && isValidId(frequenciaId) && isValidId(itemId) &&
+          isValidFrequenciaEgressoItem(incoming()) &&
+          incoming().createdBy == existing().createdBy &&
+          (canWriteUnitResource() || isOwnerResource(existing())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['presente', 'avaliacao', 'obs']);
+        allow delete: if isVerifiedUser() && isValidId(frequenciaId) && isValidId(itemId) &&
+          (isAdmin() || isOwnerResource(existing()));
+      }
+
+      match /conferencias/{confId} {
+        allow get: if isValidId(frequenciaId) && isValidId(confId) &&
+          canReadUnitResource(get(/databases/$(database)/documents/frequenciasEgressos/$(frequenciaId)).data);
+        allow list: if isValidId(frequenciaId) &&
+          (isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid));
+        allow create: if isVerifiedUser() && isValidId(frequenciaId) && isValidId(confId) &&
+          isValidConferenciaMaterialItem(incoming()) &&
+          incoming().createdBy == request.auth.uid &&
+          existsAfter(/databases/$(database)/documents/frequenciasEgressos/$(frequenciaId)) &&
+          (canWriteUnitResource() || getAfter(/databases/$(database)/documents/frequenciasEgressos/$(frequenciaId)).data.createdBy == request.auth.uid);
+        allow update: if isVerifiedUser() && isValidId(frequenciaId) && isValidId(confId) &&
+          isValidConferenciaMaterialItem(incoming()) &&
+          incoming().createdBy == existing().createdBy &&
+          (canWriteUnitResource() || isOwnerResource(existing())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantidade', 'condicao', 'conferido', 'obs']);
+        allow delete: if isVerifiedUser() && isValidId(frequenciaId) && isValidId(confId) &&
+          (isAdmin() || isOwnerResource(existing()));
+      }
+    }
+
+    // =========================================================================
+    // Relatório de Missão & Subcoleções (Master Gate + Atomicity)
+    // =========================================================================
+    match /relatoriosMissao/{relatorioId} {
+      allow get: if isValidId(relatorioId) && canReadUnitResource(existing());
+      allow list: if isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid);
+      allow create: if isVerifiedUser() && isValidId(relatorioId) && isValidRelatorioMissao(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/missoes/$(incoming().missaoId));
+      allow update: if isVerifiedUser() && isValidId(relatorioId) && isValidRelatorioMissao(incoming()) &&
+        hasImmutableAuditOnUpdate() &&
+        incoming().missaoId == existing().missaoId &&
+        (canWriteUnitResource() || isOwnerResource(existing())) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'missaoTitulo', 'localDemanda', 'data', 'horaInicio',
+          'encarregadoTipo', 'encarregadoId', 'encarregadoNome', 'descricaoServico',
+          'qtdComponentes', 'qtdEgressos', 'qtdMateriais', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(relatorioId) && (isAdmin() || isOwnerResource(existing()));
+
+      match /componentes/{compId} {
+        allow get: if isValidId(relatorioId) && isValidId(compId) &&
+          canReadUnitResource(get(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)).data);
+        allow list: if isValidId(relatorioId) &&
+          (isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid));
+        allow create: if isVerifiedUser() && isValidId(relatorioId) && isValidId(compId) &&
+          isValidRelatorioComponente(incoming()) &&
+          incoming().createdBy == request.auth.uid &&
+          existsAfter(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)) &&
+          (canWriteUnitResource() || getAfter(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)).data.createdBy == request.auth.uid);
+        allow update: if isVerifiedUser() && isValidId(relatorioId) && isValidId(compId) &&
+          isValidRelatorioComponente(incoming()) &&
+          incoming().createdBy == existing().createdBy &&
+          (canWriteUnitResource() || isOwnerResource(existing())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['nome', 'identificacao']);
+        allow delete: if isVerifiedUser() && isValidId(relatorioId) && isValidId(compId) &&
+          (isAdmin() || isOwnerResource(existing()));
+      }
+
+      match /egressos/{egressoRegId} {
+        allow get: if isValidId(relatorioId) && isValidId(egressoRegId) &&
+          canReadUnitResource(get(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)).data);
+        allow list: if isValidId(relatorioId) &&
+          (isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid));
+        allow create: if isVerifiedUser() && isValidId(relatorioId) && isValidId(egressoRegId) &&
+          isValidFrequenciaEgressoItem(incoming()) &&
+          incoming().createdBy == request.auth.uid &&
+          existsAfter(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)) &&
+          (canWriteUnitResource() || getAfter(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)).data.createdBy == request.auth.uid);
+        allow update: if isVerifiedUser() && isValidId(relatorioId) && isValidId(egressoRegId) &&
+          isValidFrequenciaEgressoItem(incoming()) &&
+          incoming().createdBy == existing().createdBy &&
+          (canWriteUnitResource() || isOwnerResource(existing())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['presente', 'avaliacao', 'obs']);
+        allow delete: if isVerifiedUser() && isValidId(relatorioId) && isValidId(egressoRegId) &&
+          (isAdmin() || isOwnerResource(existing()));
+      }
+
+      match /materiais/{matId} {
+        allow get: if isValidId(relatorioId) && isValidId(matId) &&
+          canReadUnitResource(get(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)).data);
+        allow list: if isValidId(relatorioId) &&
+          (isAdmin() || isActiveOperator() || (isVerifiedUser() && resource.data.createdBy == request.auth.uid));
+        allow create: if isVerifiedUser() && isValidId(relatorioId) && isValidId(matId) &&
+          isValidConferenciaMaterialItem(incoming()) &&
+          incoming().createdBy == request.auth.uid &&
+          existsAfter(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)) &&
+          (canWriteUnitResource() || getAfter(/databases/$(database)/documents/relatoriosMissao/$(relatorioId)).data.createdBy == request.auth.uid);
+        allow update: if isVerifiedUser() && isValidId(relatorioId) && isValidId(matId) &&
+          isValidConferenciaMaterialItem(incoming()) &&
+          incoming().createdBy == existing().createdBy &&
+          (canWriteUnitResource() || isOwnerResource(existing())) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['quantidade', 'condicao', 'conferido', 'obs']);
+        allow delete: if isVerifiedUser() && isValidId(relatorioId) && isValidId(matId) &&
+          (isAdmin() || isOwnerResource(existing()));
+      }
+    }
+  }
+}

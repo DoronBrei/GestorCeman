@@ -1,0 +1,6 @@
+{
+  "name": "Gestor CEMAN",
+  "description": "Sistema de gestão operacional para controle de abonos (horas extras), missões de manutenção e capina/limpeza, equipe de egressos, encarregados e almoxarifado.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,576 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Perfil de usuário operador autenticado no Gestor CEMAN",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "role": { "type": "string", "enum": ["admin", "operador"] },
+        "ativo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "ativo", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registro de administrador autorizado",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdBy", "createdAt"]
+    },
+    "Equipe": {
+      "title": "Equipe",
+      "description": "Equipe de servidores (tabela auxiliar para FK)",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sigla": { "type": "string", "maxLength": 20 },
+        "descricao": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nome", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Unidade": {
+      "title": "Unidade",
+      "description": "Unidade prisional ou administrativa (tabela auxiliar para FK)",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "sigla": { "type": "string", "maxLength": 20 },
+        "municipio": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nome", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Profissao": {
+      "title": "Profissao",
+      "description": "Profissão de egressos e terceirizados (tabela auxiliar para FK)",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "area": { "type": "string", "maxLength": 80 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nome", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Curso": {
+      "title": "Curso",
+      "description": "Curso de capacitação de egresso (tabela auxiliar para FK)",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "cargaHoraria": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nome", "cargaHoraria", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EquipeTrabalho": {
+      "title": "EquipeTrabalho",
+      "description": "Equipe de trabalho de egressos (tabela auxiliar para FK)",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "frente": { "type": "string", "maxLength": 120 },
+        "encarregadoPadrao": { "type": "string", "maxLength": 140 },
+        "cor": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nome", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ValidacaoCampo": {
+      "title": "ValidacaoCampo",
+      "description": "Índice não-PII para validação de matrícula (servidor) ou CPF (terceirizado) no link de relatório de campo",
+      "type": "object",
+      "properties": {
+        "tipo": { "type": "string", "enum": ["servidor", "terceirizado"] },
+        "pessoaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nomeExibicao": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "identificacao": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "equipeId": { "type": "string", "maxLength": 128 },
+        "equipeNome": { "type": "string", "maxLength": 80 },
+        "ativo": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tipo", "pessoaId", "nomeExibicao", "identificacao", "ativo", "createdBy", "updatedAt"]
+    },
+    "EgressoCampo": {
+      "title": "EgressoCampo",
+      "description": "Visão não-PII de egresso para chamada em relatório de campo",
+      "type": "object",
+      "properties": {
+        "egressoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "regime": { "type": "string", "enum": ["Aberto", "Semiaberto", "Fechado", "Monitorado"] },
+        "equipeTrabalhoId": { "type": "string", "maxLength": 128 },
+        "cpfMascarado": { "type": "string", "maxLength": 20 },
+        "cpfHash": { "type": "string", "maxLength": 80 },
+        "campoVisivel": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["egressoId", "nome", "regime", "campoVisivel", "createdBy", "updatedAt"]
+    },
+    "Servidor": {
+      "title": "Servidor",
+      "description": "Cadastro de servidor efetivo",
+      "type": "object",
+      "properties": {
+        "matricula": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "nome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "qra": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "equipeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "telefone": { "type": "string", "maxLength": 30 },
+        "unidadeId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "penalizacaoBonificacao": { "type": "string", "maxLength": 300 },
+        "situacao": { "type": "string", "enum": ["Ativo", "Férias", "Licença", "Afastado", "Suspenso"] },
+        "dataInicioSituacao": { "type": "string", "maxLength": 20 },
+        "dataFimSituacao": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matricula", "nome", "qra", "equipeId", "unidadeId", "situacao", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Terceirizado": {
+      "title": "Terceirizado",
+      "description": "Cadastro de colaborador terceirizado",
+      "type": "object",
+      "properties": {
+        "cpf": { "type": "string", "minLength": 11, "maxLength": 20 },
+        "nome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "profissaoId": { "type": "string", "maxLength": 128 },
+        "funcao": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "obs": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cpf", "nome", "funcao", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Egresso": {
+      "title": "Egresso",
+      "description": "Cadastro de egresso com foto dedicada, regime e vínculos",
+      "type": "object",
+      "properties": {
+        "cpf": { "type": "string", "minLength": 11, "maxLength": 20 },
+        "rg": { "type": "string", "minLength": 2, "maxLength": 30 },
+        "nome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "fotoPasta": { "type": "string", "maxLength": 200 },
+        "fotoData": { "type": "string", "maxLength": 120000 },
+        "regime": { "type": "string", "enum": ["Aberto", "Semiaberto", "Fechado", "Monitorado"] },
+        "profissaoId": { "type": "string", "maxLength": 128 },
+        "cursoIds": { "type": "array" },
+        "equipeTrabalhoId": { "type": "string", "maxLength": 128 },
+        "obs": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cpf", "rg", "nome", "regime", "cursoIds", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Material": {
+      "title": "Material",
+      "description": "Item do almoxarifado (Controlado, Uso ou Consumo)",
+      "type": "object",
+      "properties": {
+        "categoria": { "type": "string", "enum": ["controlado", "uso", "consumo"] },
+        "tombo": { "type": "string", "maxLength": 40 },
+        "nomeAbreviado": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "descricao": { "type": "string", "maxLength": 400 },
+        "estoqueTotal": { "type": "number" },
+        "qtdEmUso": { "type": "number" },
+        "qtdDanificados": { "type": "number" },
+        "condicao": { "type": "string", "enum": ["Disponível", "Em Uso", "Danificado"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoria", "nomeAbreviado", "estoqueTotal", "qtdEmUso", "qtdDanificados", "condicao", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MovimentacaoEstoque": {
+      "title": "MovimentacaoEstoque",
+      "description": "Movimentação motivada de entrada, saída ou mudança de condição no almoxarifado",
+      "type": "object",
+      "properties": {
+        "materialId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "materialNome": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "categoria": { "type": "string", "enum": ["controlado", "uso", "consumo"] },
+        "tipoMovimentacao": { "type": "string", "enum": ["entrada_compra", "entrada_oficio", "saida_emprestimo", "saida_permanente", "mudanca_condicao"] },
+        "quantidade": { "type": "number" },
+        "condicaoAnterior": { "type": "string", "enum": ["Disponível", "Em Uso", "Danificado"] },
+        "condicaoNova": { "type": "string", "enum": ["Disponível", "Em Uso", "Danificado"] },
+        "motivo": { "type": "string", "minLength": 3, "maxLength": 500 },
+        "missaoId": { "type": "string", "maxLength": 128 },
+        "responsavelNome": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "dataMovimentacao": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["materialId", "materialNome", "categoria", "tipoMovimentacao", "quantidade", "condicaoAnterior", "condicaoNova", "motivo", "responsavelNome", "dataMovimentacao", "createdBy", "createdAt"]
+    },
+    "Missao": {
+      "title": "Missao",
+      "description": "Missão de manutenção, capina ou limpeza",
+      "type": "object",
+      "properties": {
+        "titulo": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "local": { "type": "string", "maxLength": 200 },
+        "dataInicioPrevisto": { "type": "string", "maxLength": 20 },
+        "prazoPrevisto": { "type": "string", "maxLength": 20 },
+        "equipeTrabalhoId": { "type": "string", "maxLength": 128 },
+        "encarregadoTipo": { "type": "string", "enum": ["servidor", "terceirizado"] },
+        "encarregadoId": { "type": "string", "maxLength": 128 },
+        "encarregadoNome": { "type": "string", "maxLength": 140 },
+        "materiaisPrevistos": { "type": "array" },
+        "descricao": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["Solicitada", "Em Andamento", "Finalizada"] },
+        "solicitante": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "dataPedido": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "responsavelPedido": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "contatoResponsavel": { "type": "string", "maxLength": 60 },
+        "suite": { "type": "string", "maxLength": 60 },
+        "inicioExecucao": { "type": "string", "maxLength": 30 },
+        "fimExecucao": { "type": "string", "maxLength": 30 },
+        "obs": { "type": "string", "maxLength": 800 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["titulo", "status", "solicitante", "dataPedido", "responsavelPedido", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Intersticio": {
+      "title": "Intersticio",
+      "description": "Período de controle de horas de abono e distribuição de vagas",
+      "type": "object",
+      "properties": {
+        "nome": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "dataInicio": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "dataFim": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "horasDisponibilizadas": { "type": "number" },
+        "horasUsadas": { "type": "number" },
+        "vagasTotais": { "type": "number" },
+        "status": { "type": "string", "enum": ["Aberto", "Em Execução", "Encerrado"] },
+        "escalaDataBase": { "type": "string", "maxLength": 20 },
+        "escalaEquipes": { "type": "array" },
+        "obs": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["nome", "dataInicio", "dataFim", "horasDisponibilizadas", "horasUsadas", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "VagaAbono": {
+      "title": "VagaAbono",
+      "description": "Vaga de abono criada dentro de um interstício com atividade e equipe do dia opcional",
+      "type": "object",
+      "properties": {
+        "intersticioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "missaoId": { "type": "string", "maxLength": 128 },
+        "atividade": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "local": { "type": "string", "maxLength": 160 },
+        "dataTurno": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "equipeDiaId": { "type": "string", "maxLength": 128 },
+        "equipeDiaNome": { "type": "string", "maxLength": 80 },
+        "horaInicio": { "type": "string", "maxLength": 10 },
+        "horaFim": { "type": "string", "maxLength": 10 },
+        "horasPorVaga": { "type": "number" },
+        "quantidadeVagas": { "type": "number" },
+        "obs": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["intersticioId", "atividade", "dataTurno", "horasPorVaga", "quantidadeVagas", "createdBy", "createdAt", "updatedAt"]
+    },
+    "InscricaoAbono": {
+      "title": "InscricaoAbono",
+      "description": "Inscrição de servidor para horas extras (abono) vinculada a um interstício e vaga",
+      "type": "object",
+      "properties": {
+        "intersticioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "vagaId": { "type": "string", "maxLength": 128 },
+        "servidorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "servidorNome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "servidorQra": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "dataTurno": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "equipeDiaNome": { "type": "string", "maxLength": 80 },
+        "horasSolicitadas": { "type": "number" },
+        "disponibilidadeHoras": { "type": "number" },
+        "atividadeMissao": { "type": "string", "maxLength": 160 },
+        "local": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["Inscrito", "Confirmado", "Reserva", "Cancelado"] },
+        "obs": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["intersticioId", "servidorId", "servidorNome", "servidorQra", "dataTurno", "horasSolicitadas", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FrequenciaTerceirizados": {
+      "title": "FrequenciaTerceirizados",
+      "description": "Cabeçalho de frequência e avaliação de colaboradores terceirizados",
+      "type": "object",
+      "properties": {
+        "intersticioId": { "type": "string", "maxLength": 128 },
+        "missaoId": { "type": "string", "maxLength": 128 },
+        "equipeTrabalhoId": { "type": "string", "maxLength": 128 },
+        "data": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "totalPresentes": { "type": "number" },
+        "obsGeral": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["data", "totalPresentes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FrequenciaTerceirizadoItem": {
+      "title": "FrequenciaTerceirizadoItem",
+      "description": "Registro individual de presença e avaliação 5 estrelas do colaborador terceirizado",
+      "type": "object",
+      "properties": {
+        "terceirizadoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "terceirizadoNome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "funcao": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "presente": { "type": "boolean" },
+        "avaliacao": { "type": "number" },
+        "obs": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["terceirizadoId", "terceirizadoNome", "funcao", "presente", "avaliacao", "createdBy"]
+    },
+    "FrequenciaEgressos": {
+      "title": "FrequenciaEgressos",
+      "description": "Cabeçalho de frequência de egressos e conferência de material por interstício",
+      "type": "object",
+      "properties": {
+        "intersticioId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "missaoId": { "type": "string", "maxLength": 128 },
+        "equipeTrabalhoId": { "type": "string", "maxLength": 128 },
+        "data": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "totalPresentes": { "type": "number" },
+        "obsGeral": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["intersticioId", "data", "totalPresentes", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FrequenciaEgressoItem": {
+      "title": "FrequenciaEgressoItem",
+      "description": "Registro individual de presença e avaliação 5 estrelas do egresso",
+      "type": "object",
+      "properties": {
+        "egressoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "egressoNome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "presente": { "type": "boolean" },
+        "avaliacao": { "type": "number" },
+        "obs": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["egressoId", "egressoNome", "presente", "avaliacao", "createdBy"]
+    },
+    "ConferenciaMaterialItem": {
+      "title": "ConferenciaMaterialItem",
+      "description": "Item de conferência de material vinculado à frequência ou relatório de missão",
+      "type": "object",
+      "properties": {
+        "materialId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tombo": { "type": "string", "maxLength": 40 },
+        "nomeAbreviado": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "quantidadePrevista": { "type": "number" },
+        "quantidade": { "type": "number" },
+        "condicao": { "type": "string", "enum": ["Disponível", "Em Uso", "Danificado"] },
+        "conferido": { "type": "boolean" },
+        "justificativaDivergencia": { "type": "string", "maxLength": 500 },
+        "obs": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["materialId", "nomeAbreviado", "quantidade", "condicao", "conferido", "createdBy"]
+    },
+    "RelatorioMissao": {
+      "title": "RelatorioMissao",
+      "description": "Relatório persistente de execução de missão",
+      "type": "object",
+      "properties": {
+        "missaoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "missaoTitulo": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "localDemanda": { "type": "string", "minLength": 2, "maxLength": 200 },
+        "data": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "horaInicio": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "encarregadoTipo": { "type": "string", "enum": ["servidor", "terceirizado"] },
+        "encarregadoId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "encarregadoNome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "descricaoServico": { "type": "string", "minLength": 0, "maxLength": 2500 },
+        "status": { "type": "string", "enum": ["Rascunho", "Finalizado"] },
+        "qtdComponentes": { "type": "number" },
+        "qtdEgressos": { "type": "number" },
+        "qtdMateriais": { "type": "number" },
+        "qtdFotos": { "type": "number" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["missaoId", "missaoTitulo", "localDemanda", "data", "horaInicio", "encarregadoTipo", "encarregadoId", "encarregadoNome", "descricaoServico", "qtdComponentes", "qtdEgressos", "qtdMateriais", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RelatorioComponente": {
+      "title": "RelatorioComponente",
+      "description": "Policial/Servidor ou Terceirizado componente do relatório de missão",
+      "type": "object",
+      "properties": {
+        "tipo": { "type": "string", "enum": ["servidor", "terceirizado"] },
+        "pessoaId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nome": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "identificacao": { "type": "string", "maxLength": 60 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["tipo", "pessoaId", "nome", "createdBy"]
+    },
+    "RelatorioFoto": {
+      "title": "RelatorioFoto",
+      "description": "Registro fotográfico comprimido anexado ao relatório de missão",
+      "type": "object",
+      "properties": {
+        "imagemData": { "type": "string", "minLength": 20, "maxLength": 115000 },
+        "legenda": { "type": "string", "maxLength": 200 },
+        "momento": { "type": "string", "enum": ["Antes", "Durante", "Depois", "Geral"] },
+        "registradoEm": { "type": "string", "maxLength": 20 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" }
+      },
+      "required": ["imagemData", "createdBy"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Perfis e permissões dos operadores"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Lista explícita de administradores autorizados"
+    },
+    "/equipes/{equipeId}": {
+      "schema": { "$ref": "#/entities/Equipe" },
+      "description": "Equipes de servidores"
+    },
+    "/unidades/{unidadeId}": {
+      "schema": { "$ref": "#/entities/Unidade" },
+      "description": "Unidades prisionais e operacionais"
+    },
+    "/profissoes/{profissaoId}": {
+      "schema": { "$ref": "#/entities/Profissao" },
+      "description": "Profissões de egressos e terceirizados"
+    },
+    "/cursos/{cursoId}": {
+      "schema": { "$ref": "#/entities/Curso" },
+      "description": "Cursos de capacitação dos egressos"
+    },
+    "/equipesTrabalho/{equipeTrabalhoId}": {
+      "schema": { "$ref": "#/entities/EquipeTrabalho" },
+      "description": "Equipes de trabalho dos egressos"
+    },
+    "/servidores/{servidorId}": {
+      "schema": { "$ref": "#/entities/Servidor" },
+      "description": "Cadastro de servidores"
+    },
+    "/terceirizados/{terceirizadoId}": {
+      "schema": { "$ref": "#/entities/Terceirizado" },
+      "description": "Cadastro de terceirizados"
+    },
+    "/egressos/{egressoId}": {
+      "schema": { "$ref": "#/entities/Egresso" },
+      "description": "Cadastro de egressos"
+    },
+    "/materiais/{materialId}": {
+      "schema": { "$ref": "#/entities/Material" },
+      "description": "Itens do almoxarifado (controlado, uso e consumo)"
+    },
+    "/movimentacoesEstoque/{movimentacaoId}": {
+      "schema": { "$ref": "#/entities/MovimentacaoEstoque" },
+      "description": "Histórico motivado de movimentações do almoxarifado"
+    },
+    "/missoes/{missaoId}": {
+      "schema": { "$ref": "#/entities/Missao" },
+      "description": "Missões de manutenção, capina e limpeza"
+    },
+    "/validacoesCampo/{codigoId}": {
+      "schema": { "$ref": "#/entities/ValidacaoCampo" },
+      "description": "Índice não-PII para validação por matrícula ou CPF no link de relatório de campo"
+    },
+    "/egressosCampo/{egressoId}": {
+      "schema": { "$ref": "#/entities/EgressoCampo" },
+      "description": "Visão não-PII de egressos para chamada no link de relatório de campo"
+    },
+    "/intersticios/{intersticioId}": {
+      "schema": { "$ref": "#/entities/Intersticio" },
+      "description": "Interstícios de controle de horas de abono"
+    },
+    "/vagasAbono/{vagaId}": {
+      "schema": { "$ref": "#/entities/VagaAbono" },
+      "description": "Vagas de abono criadas por interstício (atividade e local)"
+    },
+    "/inscricoesAbono/{inscricaoId}": {
+      "schema": { "$ref": "#/entities/InscricaoAbono" },
+      "description": "Inscrições de servidores em vagas de abono por interstício"
+    },
+    "/frequenciasTerceirizados/{frequenciaId}": {
+      "schema": { "$ref": "#/entities/FrequenciaTerceirizados" },
+      "description": "Registros de frequência de colaboradores terceirizados"
+    },
+    "/frequenciasTerceirizados/{frequenciaId}/itens/{itemId}": {
+      "schema": { "$ref": "#/entities/FrequenciaTerceirizadoItem" },
+      "description": "Frequência e avaliação 5 estrelas por terceirizado"
+    },
+    "/frequenciasEgressos/{frequenciaId}": {
+      "schema": { "$ref": "#/entities/FrequenciaEgressos" },
+      "description": "Registros de frequência de egressos por interstício"
+    },
+    "/frequenciasEgressos/{frequenciaId}/itens/{itemId}": {
+      "schema": { "$ref": "#/entities/FrequenciaEgressoItem" },
+      "description": "Frequência e avaliação 5 estrelas por egresso"
+    },
+    "/frequenciasEgressos/{frequenciaId}/conferencias/{confId}": {
+      "schema": { "$ref": "#/entities/ConferenciaMaterialItem" },
+      "description": "Conferência de material na frequência de egressos"
+    },
+    "/relatoriosMissao/{relatorioId}": {
+      "schema": { "$ref": "#/entities/RelatorioMissao" },
+      "description": "Relatórios detalhados de execução de missões"
+    },
+    "/relatoriosMissao/{relatorioId}/componentes/{compId}": {
+      "schema": { "$ref": "#/entities/RelatorioComponente" },
+      "description": "Componentes (servidores ou terceirizados) alocados na missão"
+    },
+    "/relatoriosMissao/{relatorioId}/egressos/{egressoRegId}": {
+      "schema": { "$ref": "#/entities/FrequenciaEgressoItem" },
+      "description": "Frequência e avaliação de egressos designados na missão"
+    },
+    "/relatoriosMissao/{relatorioId}/materiais/{matId}": {
+      "schema": { "$ref": "#/entities/ConferenciaMaterialItem" },
+      "description": "Conferência de material do almoxarifado no relatório de missão"
+    },
+    "/relatoriosMissao/{relatorioId}/fotos/{fotoId}": {
+      "schema": { "$ref": "#/entities/RelatorioFoto" },
+      "description": "Registros fotográficos comprimidos anexados ao relatório de missão"
+    }
+  }
+}
